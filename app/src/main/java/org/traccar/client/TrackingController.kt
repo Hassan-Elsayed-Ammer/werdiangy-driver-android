@@ -35,11 +35,11 @@ class TrackingController(private val context: Context) : PositionListener, Netwo
     private val databaseHelper = DatabaseHelper(context)
     private val networkManager = NetworkManager(context, this)
 
-    private val url: String = preferences.getString(MainFragment.KEY_URL, context.getString(R.string.settings_url_default_value))!!
-    private val buffer: Boolean = preferences.getBoolean(MainFragment.KEY_BUFFER, true)
+    private val url: String =  "http://YOUR_SERVER_IP:5055"//preferences.getString(MainFragment.KEY_URL, context.getString(R.string.settings_url_default_value))!!
+    private val buffer: Boolean =  true  //preferences.getBoolean(MainFragment.KEY_BUFFER, true) -me
 
     private var isOnline = networkManager.isOnline
-    private var isWaiting = false
+    private var isWaiting = true
 
     fun start() {
         if (isOnline) {
@@ -64,22 +64,22 @@ class TrackingController(private val context: Context) : PositionListener, Netwo
     }
 
     override fun onPositionUpdate(position: Position) {
-        StatusActivity.addMessage(context.getString(R.string.status_location_update))
-        if (buffer) {
-            write(position)
-        } else {
-            send(position)
-        }
+//        StatusActivity.addMessage(context.getString(R.string.status_location_update))
+//        if (buffer) {
+//            write(position)
+//        } else {
+//            send(position)
+//        }
     }
 
     override fun onPositionError(error: Throwable) {}
     override fun onNetworkUpdate(isOnline: Boolean) {
-        val message = if (isOnline) R.string.status_network_online else R.string.status_network_offline
-        StatusActivity.addMessage(context.getString(message))
-        if (!this.isOnline && isOnline) {
-            read()
-        }
-        this.isOnline = isOnline
+//        val message = if (isOnline) R.string.status_network_online else R.string.status_network_offline
+//        StatusActivity.addMessage(context.getString(message))
+//        if (!this.isOnline && isOnline) {
+//            read()
+//        }
+//        this.isOnline = isOnline
     }
 
     //
@@ -160,7 +160,7 @@ class TrackingController(private val context: Context) : PositionListener, Netwo
                         delete(position)
                     }
                 } else {
-                    StatusActivity.addMessage(context.getString(R.string.status_send_fail))
+                    //StatusActivity.addMessage(context.getString(R.string.status_send_fail))
                     if (buffer) {
                         retry()
                     }

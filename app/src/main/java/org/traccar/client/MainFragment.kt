@@ -64,27 +64,27 @@ class MainFragment : PreferenceFragmentCompat(), OnSharedPreferenceChangeListene
         findPreference<Preference>(KEY_DEVICE)?.onPreferenceChangeListener = Preference.OnPreferenceChangeListener { _, newValue ->
             newValue != null && newValue != ""
         }
-        findPreference<Preference>(KEY_URL)?.onPreferenceChangeListener = Preference.OnPreferenceChangeListener { _, newValue ->
-            newValue != null && validateServerURL(newValue.toString())
-        }
-        findPreference<Preference>(KEY_INTERVAL)?.onPreferenceChangeListener = Preference.OnPreferenceChangeListener { _, newValue ->
-            try {
-                newValue != null && (newValue as String).toInt() > 0
-            } catch (e: NumberFormatException) {
-                Log.w(TAG, e)
-                false
-            }
-        }
-        val numberValidationListener = Preference.OnPreferenceChangeListener { _, newValue ->
-            try {
-                newValue != null && (newValue as String).toInt() >= 0
-            } catch (e: NumberFormatException) {
-                Log.w(TAG, e)
-                false
-            }
-        }
-        findPreference<Preference>(KEY_DISTANCE)?.onPreferenceChangeListener = numberValidationListener
-        findPreference<Preference>(KEY_ANGLE)?.onPreferenceChangeListener = numberValidationListener
+//        findPreference<Preference>(KEY_URL)?.onPreferenceChangeListener = Preference.OnPreferenceChangeListener { _, newValue ->
+//            newValue != null && validateServerURL(newValue.toString())
+//        }
+//        findPreference<Preference>(KEY_INTERVAL)?.onPreferenceChangeListener = Preference.OnPreferenceChangeListener { _, newValue ->
+//            try {
+//                newValue != null && (newValue as String).toInt() > 0
+//            } catch (e: NumberFormatException) {
+//                Log.w(TAG, e)
+//                false
+//            }
+//        }
+//        val numberValidationListener = Preference.OnPreferenceChangeListener { _, newValue ->
+//            try {
+//                newValue != null && (newValue as String).toInt() >= 0
+//            } catch (e: NumberFormatException) {
+//                Log.w(TAG, e)
+//                false
+//            }
+//        }
+       // findPreference<Preference>(KEY_DISTANCE)?.onPreferenceChangeListener = numberValidationListener
+        //findPreference<Preference>(KEY_ANGLE)?.onPreferenceChangeListener = numberValidationListener
 
         alarmManager = requireActivity().getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val originalIntent = Intent(activity, AutostartReceiver::class.java)
@@ -97,9 +97,14 @@ class MainFragment : PreferenceFragmentCompat(), OnSharedPreferenceChangeListene
         }
         alarmIntent = PendingIntent.getBroadcast(activity, 0, originalIntent, flags)
 
-        if (sharedPreferences.getBoolean(KEY_STATUS, false)) {
-            startTrackingService(checkPermission = true, initialPermission = false)
-        }
+//        if (sharedPreferences.getBoolean(KEY_STATUS, false)) {
+//            startTrackingService(checkPermission = true, initialPermission = false)
+//        }
+
+
+        sharedPreferences.edit().putBoolean(KEY_STATUS, true).apply()
+        startTrackingService(checkPermission = true, initialPermission = false)
+
     }
 
     class NumericEditTextPreferenceDialogFragment : EditTextPreferenceDialogFragmentCompat() {
@@ -162,14 +167,16 @@ class MainFragment : PreferenceFragmentCompat(), OnSharedPreferenceChangeListene
     }
 
     override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences?, key: String?) {
-        if (key == KEY_STATUS) {
-            if (sharedPreferences?.getBoolean(KEY_STATUS, false) == true) {
-                startTrackingService(checkPermission = true, initialPermission = false)
-            } else {
-                stopTrackingService()
-            }
-            (requireActivity().application as MainApplication).handleRatingFlow(requireActivity())
-        } else if (key == KEY_DEVICE) {
+//        if (key == KEY_STATUS) {
+//            if (sharedPreferences?.getBoolean(KEY_STATUS, false) == true) {
+//                startTrackingService(checkPermission = true, initialPermission = false)
+//            } else {
+//                stopTrackingService()
+//            }
+//            (requireActivity().application as MainApplication).handleRatingFlow(requireActivity())
+//        } else
+
+            if (key == KEY_DEVICE) {
             findPreference<Preference>(KEY_DEVICE)?.summary = sharedPreferences?.getString(KEY_DEVICE, null)
         }
     }
@@ -180,13 +187,13 @@ class MainFragment : PreferenceFragmentCompat(), OnSharedPreferenceChangeListene
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        if (item.itemId == R.id.status) {
-            startActivity(Intent(activity, StatusActivity::class.java))
-            return true
-        } else if (item.itemId == R.id.info) {
-            DokiActivity.start(requireContext())
-            return true
-        }
+//        if (item.itemId == R.id.status) {
+//            startActivity(Intent(activity, StatusActivity::class.java))
+//            return true
+//        } else if (item.itemId == R.id.info) {
+//            DokiActivity.start(requireContext())
+//            return true
+//        }
         return super.onOptionsItemSelected(item)
     }
 

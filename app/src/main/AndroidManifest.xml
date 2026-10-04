@@ -51,9 +51,9 @@
                 android:resource="@xml/shortcuts" />
         </activity-alias>
 
-        <activity
-            android:name=".StatusActivity"
-            android:exported="false" />
+<!--        <activity-->
+<!--            android:name=".StatusActivity"-->
+<!--            android:exported="false" />-->
 
         <activity
             android:name=".ShortcutActivity"

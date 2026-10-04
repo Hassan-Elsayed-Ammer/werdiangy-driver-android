@@ -47,7 +47,7 @@ class TrackingService : Service() {
             startForeground(NOTIFICATION_ID, createNotification(this))
             Log.i(TAG, "service create")
             sendBroadcast(Intent(ACTION_STARTED).setPackage(packageName))
-            StatusActivity.addMessage(getString(R.string.status_service_create))
+            //StatusActivity.addMessage(getString(R.string.status_service_create))
 
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
                 if (sharedPreferences.getBoolean(MainFragment.KEY_WAKELOCK, true)) {
@@ -78,7 +78,7 @@ class TrackingService : Service() {
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         Log.i(TAG, "service destroy")
         sendBroadcast(Intent(ACTION_STOPPED).setPackage(packageName))
-        StatusActivity.addMessage(getString(R.string.status_service_destroy))
+        //StatusActivity.addMessage(getString(R.string.status_service_destroy))
         if (wakeLock?.isHeld == true) {
             wakeLock?.release()
         }
