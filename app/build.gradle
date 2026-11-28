@@ -71,6 +71,11 @@ dependencies {
     googleImplementation 'com.google.firebase:firebase-crashlytics'
     googleImplementation 'com.google.android.gms:play-services-location:21.3.0'
     googleImplementation 'com.google.android.play:review:2.0.2'
+
+    implementation 'androidx.datastore:datastore-preferences:1.1.1'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1'
+
+    implementation 'com.google.android.material:material:1.11.0'
 }
 
 tasks.register('copyFirebaseConfig', Copy) {

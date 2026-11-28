@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- لما يكون مفتوح (Checked): الدايرة تكون أبيض -->
+    <item android:state_checked="true">
+        <shape android:shape="oval">
+            <solid android:color="@color/dark_gray" />
+            <size android:width="24dp" android:height="24dp" />
+        </shape>
+    </item>
+
+    <!-- لما يكون مقفول (Unchecked): الدايرة تكون رمادي غامق -->
+    <item>
+        <shape android:shape="oval">
+            <solid android:color="@color/primary" />
+            <size android:width="28dp" android:height="28dp" />
+        </shape>
+    </item>
+</selector>

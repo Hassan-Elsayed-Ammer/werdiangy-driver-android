@@ -23,7 +23,10 @@ import android.content.IntentFilter
 import android.net.ConnectivityManager
 import android.util.Log
 
-class NetworkManager(private val context: Context, private val handler: NetworkHandler?) : BroadcastReceiver() {
+class NetworkManager(
+    private val context: Context,
+    private val handler: NetworkHandler?
+) : BroadcastReceiver() {
 
     private val connectivityManager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
 
@@ -32,10 +35,12 @@ class NetworkManager(private val context: Context, private val handler: NetworkH
     }
 
     val isOnline: Boolean
-        get() {
-            val activeNetwork = connectivityManager.activeNetworkInfo
-            return activeNetwork != null && activeNetwork.isConnectedOrConnecting
-        }
+        get() = true
+
+//        {
+//            val activeNetwork = connectivityManager.activeNetworkInfo
+//            return activeNetwork != null && activeNetwork.isConnectedOrConnecting
+//        }
 
     fun start() {
         val filter = IntentFilter()

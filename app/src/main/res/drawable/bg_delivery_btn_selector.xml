@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- حالة البدء/التفعيل (Activated = true) -> لون برتقالي -->
+    <item android:state_activated="true">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/orang" /> <!-- اللون البرتقالي -->
+            <corners android:radius="12dp" />
+        </shape>
+    </item>
+
+    <!-- الحالة الافتراضية (Default) -> لون أخضر -->
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/primary" /> <!-- اللون الأخضر -->
+            <corners android:radius="12dp" />
+        </shape>
+    </item>
+</selector>

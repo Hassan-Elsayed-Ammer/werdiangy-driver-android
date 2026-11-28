@@ -37,8 +37,8 @@ abstract class PositionProvider(
 
     protected var preferences: SharedPreferences = PreferenceManager.getDefaultSharedPreferences(context)
     protected var deviceId = preferences.getString(MainFragment.KEY_DEVICE, "undefined")!!
-    protected val interval: Long = 100L //preferences.getString(MainFragment.KEY_INTERVAL, "600")!!.toLong() * 1000 -Me
-    protected val distance: Double = 50.0 //preferences.getString(MainFragment.KEY_DISTANCE, "0")!!.toInt().toDouble() -me
+    protected val interval: Long = 25000L //preferences.getString(MainFragment.KEY_INTERVAL, "600")!!.toLong() * 1000 -Me
+    protected val distance: Double = 70.0 //preferences.getString(MainFragment.KEY_DISTANCE, "0")!!.toInt().toDouble() -me
     protected val angle: Double = 35.0 // preferences.getString(MainFragment.KEY_ANGLE, "0")!!.toInt().toDouble() -me
     private var lastLocation: Location? = null
 

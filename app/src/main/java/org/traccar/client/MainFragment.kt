@@ -24,67 +24,126 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.content.SharedPreferences.*
 import android.content.pm.PackageManager
-import android.net.Uri
+import android.graphics.Color
+import android.location.LocationManager
 import android.os.Build
 import android.os.Bundle
-import android.text.InputType
-import android.util.Log
-import android.view.Menu
-import android.view.MenuInflater
-import android.view.MenuItem
 import android.view.View
-import android.webkit.URLUtil
+import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
+import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.widget.SwitchCompat
 import androidx.core.content.ContextCompat
-import androidx.preference.EditTextPreference
-import androidx.preference.EditTextPreferenceDialogFragmentCompat
-import androidx.preference.Preference
-import androidx.preference.PreferenceFragmentCompat
+import androidx.fragment.app.Fragment
 import androidx.preference.PreferenceManager
-import androidx.preference.TwoStatePreference
-import dev.doubledot.doki.ui.DokiActivity
 import java.util.*
+import androidx.core.graphics.toColorInt
+import android.provider.Settings
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
 
-class MainFragment : PreferenceFragmentCompat(), OnSharedPreferenceChangeListener {
+class MainFragment : Fragment(R.layout.fargment_main), OnSharedPreferenceChangeListener {
 
     private lateinit var sharedPreferences: SharedPreferences
     private lateinit var alarmManager: AlarmManager
     private lateinit var alarmIntent: PendingIntent
     private var requestingPermissions: Boolean = false
 
-    @SuppressLint("UnspecifiedImmutableFlag")
-    override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
-        setHasOptionsMenu(true)
-        sharedPreferences = PreferenceManager.getDefaultSharedPreferences(requireContext())
-        setPreferencesFromResource(R.xml.preferences, rootKey)
-        initPreferences()
+    private lateinit var etDriverId: EditText
+    private lateinit var btnSave: Button
+    private lateinit var switchLockId: SwitchCompat
+    private lateinit var tvState: TextView
+    private lateinit var tvStatusDesc: TextView
+    private lateinit var ivServerStatusIcon: ImageView
+    private lateinit var btnAcceptAndDone: Button
+    private var pausedByLocationOff = false
 
-        findPreference<Preference>(KEY_DEVICE)?.onPreferenceChangeListener = Preference.OnPreferenceChangeListener { _, newValue ->
-            newValue != null && newValue != ""
+    // --- هنا تعديل: المستمع اللحظي لقفل أو فتح خدمة الموقع (GPS) على مستوى النظام ---
+    private val locationProviderReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == LocationManager.PROVIDERS_CHANGED_ACTION) {
+                val ctx = context ?: return
+                val enabled = isLocationServiceEnabled(ctx)
+//                if (!isLocationServiceEnabled(ctx)) {
+//                    handleLocationDisabled() // --- هنا تعديل: تحويل الكارد لفقد الاتصال فور قفل اللوكيشن ---
+//                } else if (waitingForLocationSettings && sharedPreferences.getBoolean(KEY_STATUS, false)) {
+//                    waitingForLocationSettings = false
+//                    startTrackingService(checkPermission = true, initialPermission = false)
+//                }
+                ServerConnectionStateHolder.onLocationChanged(enabled)
+
+                if (!enabled) {
+                    handleLocationDisabled()
+                } else {
+                    resumeIfPausedByLocation()
+                }
+            }
         }
-//        findPreference<Preference>(KEY_URL)?.onPreferenceChangeListener = Preference.OnPreferenceChangeListener { _, newValue ->
-//            newValue != null && validateServerURL(newValue.toString())
-//        }
-//        findPreference<Preference>(KEY_INTERVAL)?.onPreferenceChangeListener = Preference.OnPreferenceChangeListener { _, newValue ->
-//            try {
-//                newValue != null && (newValue as String).toInt() > 0
-//            } catch (e: NumberFormatException) {
-//                Log.w(TAG, e)
-//                false
-//            }
-//        }
-//        val numberValidationListener = Preference.OnPreferenceChangeListener { _, newValue ->
-//            try {
-//                newValue != null && (newValue as String).toInt() >= 0
-//            } catch (e: NumberFormatException) {
-//                Log.w(TAG, e)
-//                false
-//            }
-//        }
-       // findPreference<Preference>(KEY_DISTANCE)?.onPreferenceChangeListener = numberValidationListener
-        //findPreference<Preference>(KEY_ANGLE)?.onPreferenceChangeListener = numberValidationListener
+    }
+
+
+    // جديد: Listener مباشر على ServerConnectionStateHolder بدلاً من الاعتماد على رسائل StatusActivity
+    private val connectionStateListener: (ServerConnectionState) -> Unit = { state ->
+        activity?.runOnUiThread {
+            if (!isLocationServiceEnabled(requireContext()) && sharedPreferences.getBoolean(KEY_STATUS, false)) {
+                handleLocationDisabled()
+                return@runOnUiThread
+            }
+
+            when (state) {
+                is ServerConnectionState.Connected -> {
+                    tvState.text = "متصل"
+                    tvState.setTextColor("#4CAF50".toColorInt())
+                    tvStatusDesc.text = ""
+                    tvStatusDesc.visibility = View.GONE
+                    ivServerStatusIcon.setImageResource(R.drawable.ic_online)
+                }
+
+                is ServerConnectionState.Connecting -> {
+                    tvState.text = "جاري الاتصال..."
+                    tvState.setTextColor("#F57C00".toColorInt())
+                    tvStatusDesc.text = ""
+                    tvStatusDesc.visibility = View.GONE
+                    ivServerStatusIcon.setImageResource(R.drawable.ic_renew)
+                }
+
+                is ServerConnectionState.Disconnected -> {
+                    tvState.text = "غير متصل"
+                    tvState.setTextColor(Color.RED)
+                    tvStatusDesc.text = "تحقق من اتصال الإنترنت أو الموقع"
+                    ivServerStatusIcon.visibility = View.VISIBLE
+                    ivServerStatusIcon.setImageResource(R.drawable.ic_disconnect)
+                }
+
+                is ServerConnectionState.LocationDisabled -> {
+                    tvState.text = "لا يوجد اتصال"
+                    tvState.setTextColor(Color.RED)
+                    tvStatusDesc.text = "اللوكيشن (GPS) مقفول، برجاء تفعيله للمتابعة"
+                    tvStatusDesc.visibility = View.VISIBLE
+                    ivServerStatusIcon.setImageResource(R.drawable.ic_location_off)
+                }
+            }
+        }
+    }
+
+
+    @SuppressLint("UnspecifiedImmutableFlag")
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+
+        sharedPreferences = PreferenceManager.getDefaultSharedPreferences(requireContext())
+
+        etDriverId = view.findViewById(R.id.et_driver_id)
+        btnSave = view.findViewById(R.id.btn_save)
+        switchLockId = view.findViewById(R.id.sw_lock_id)
+        tvState = view.findViewById(R.id.tv_state)
+        tvStatusDesc = view.findViewById(R.id.tv_status_desc)
+        ivServerStatusIcon = view.findViewById(R.id.iv_server_status_icon)
+        btnAcceptAndDone = view.findViewById(R.id.btn_accept_and_done)
+
 
         alarmManager = requireActivity().getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val originalIntent = Intent(activity, AutostartReceiver::class.java)
@@ -97,46 +156,83 @@ class MainFragment : PreferenceFragmentCompat(), OnSharedPreferenceChangeListene
         }
         alarmIntent = PendingIntent.getBroadcast(activity, 0, originalIntent, flags)
 
-//        if (sharedPreferences.getBoolean(KEY_STATUS, false)) {
-//            startTrackingService(checkPermission = true, initialPermission = false)
-//        }
+        setupListeners()
 
-
-        sharedPreferences.edit().putBoolean(KEY_STATUS, true).apply()
-        startTrackingService(checkPermission = true, initialPermission = false)
-
+        setupInitialState()
     }
 
-    class NumericEditTextPreferenceDialogFragment : EditTextPreferenceDialogFragmentCompat() {
+    private fun setupInitialState() {
+        val savedDeviceId = sharedPreferences.getString(KEY_DEVICE, "") ?: ""
+        val isTrackingActive = sharedPreferences.getBoolean(KEY_STATUS, false)
+        val gpsEnabled = isLocationServiceEnabled(requireContext())
+        ServerConnectionStateHolder.onLocationChanged(gpsEnabled) // --- هنا كود جديد ---
 
-        override fun onBindDialogView(view: View) {
-            val editText = view.findViewById<EditText>(android.R.id.edit)
-            editText.inputType = InputType.TYPE_CLASS_NUMBER
-            super.onBindDialogView(view)
+        ServerConnectionStateHolder.setTrackingActive(isTrackingActive && savedDeviceId.isNotEmpty())
+
+        // 1. استرجاع الـ ID المحفوظ وعرضه في الشاشة
+        if (savedDeviceId.isNotEmpty()) {
+            etDriverId.setText(savedDeviceId)
         }
 
-        companion object {
-            fun newInstance(key: String?): NumericEditTextPreferenceDialogFragment {
-                val fragment = NumericEditTextPreferenceDialogFragment()
-                val bundle = Bundle()
-                bundle.putString(ARG_KEY, key)
-                fragment.arguments = bundle
-                return fragment
+        if (savedDeviceId.isNotEmpty()) {
+            etDriverId.setText(savedDeviceId)
+        }
+
+        if (savedDeviceId.isEmpty() || !isTrackingActive) {
+            stopTrackingService()
+            if (!pausedByLocationOff) {
+                ServerConnectionStateHolder.onServiceStopped()
             }
+        } else if (!gpsEnabled) {
+            handleLocationDisabled()
         }
     }
 
-    @Suppress("DEPRECATION")
-    override fun onDisplayPreferenceDialog(preference: Preference) {
-        if (listOf(KEY_INTERVAL, KEY_DISTANCE, KEY_ANGLE).contains(preference.key)) {
-            val f: EditTextPreferenceDialogFragmentCompat =
-                NumericEditTextPreferenceDialogFragment.newInstance(preference.key)
-            f.setTargetFragment(this, 0)
-            f.show(requireFragmentManager(), "androidx.preference.PreferenceFragment.DIALOG")
-        } else {
-            super.onDisplayPreferenceDialog(preference)
+    private fun setupListeners() {
+
+        val isInitiallyLocked = sharedPreferences.getBoolean(KEY_LOCK_STATE, false)
+        switchLockId.isChecked = isInitiallyLocked
+
+        // تهيئة الواجهة بناءً على حالة السويتش
+        etDriverId.isEnabled = !isInitiallyLocked
+        btnSave.isEnabled = !isInitiallyLocked
+        etDriverId.alpha = if (isInitiallyLocked) 0.25f else 1.0f
+        btnSave.alpha = if (isInitiallyLocked) 0.25f else 1.0f
+
+        // 2. دمج اللوجك في Listener واحد فقط للسويتش
+        switchLockId.setOnCheckedChangeListener { _, isChecked ->
+
+            sharedPreferences.edit().putBoolean(KEY_LOCK_STATE, isChecked).apply()
+
+            val isEnabled = !isChecked
+            etDriverId.isEnabled = isEnabled
+            btnSave.isEnabled = isEnabled
+            etDriverId.alpha = if (isChecked) 0.25f else 1.0f
+            btnSave.alpha = if (isChecked) 0.25f else 1.0f
+        }
+
+        btnSave.setOnClickListener {
+            val inputDeviceId = etDriverId.text.toString().trim()
+
+            if (inputDeviceId.isNotEmpty()) {
+                sharedPreferences.edit().putString(KEY_DEVICE, inputDeviceId).apply()
+                pausedByLocationOff = false // --- هنا كود جديد ---
+
+                val gpsEnabled = isLocationServiceEnabled(requireContext())
+                ServerConnectionStateHolder.onLocationChanged(gpsEnabled)
+
+
+                sharedPreferences.edit().putBoolean(KEY_STATUS, true).apply()
+                ServerConnectionStateHolder.onSaveClicked()
+                startTrackingService(checkPermission = true, initialPermission = false)
+
+            } else {
+                Toast.makeText(requireContext(), "برجاء إدخال معرّف الجهاز أولاً", Toast.LENGTH_SHORT).show()
+            }
+
         }
     }
+
 
     override fun onStart() {
         super.onStart()
@@ -148,63 +244,68 @@ class MainFragment : PreferenceFragmentCompat(), OnSharedPreferenceChangeListene
     override fun onResume() {
         super.onResume()
         sharedPreferences.registerOnSharedPreferenceChangeListener(this)
+        ServerConnectionStateHolder.addListener(connectionStateListener)
+
+        // --- هنا تعديل: تسجيل مستمع تغير حالة الـ GPS/Location ---
+        val filter = IntentFilter(LocationManager.PROVIDERS_CHANGED_ACTION)
+        ContextCompat.registerReceiver(
+            requireContext(),
+            locationProviderReceiver,
+            filter,
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+
+        val gpsEnabled = isLocationServiceEnabled(requireContext())
+        ServerConnectionStateHolder.onLocationChanged(gpsEnabled)
+
+        // --- هنا تعديل: التحقق عند فتح الشاشة أو الرجوع من إعدادات اللوكيشن ---
+        val isTrackingActive = sharedPreferences.getBoolean(KEY_STATUS, false)
+        if (!gpsEnabled) {
+            if (isTrackingActive) {
+                handleLocationDisabled()
+            }
+        } else {
+            resumeIfPausedByLocation()
+        }
+
     }
 
     override fun onPause() {
         super.onPause()
         sharedPreferences.unregisterOnSharedPreferenceChangeListener(this)
+        ServerConnectionStateHolder.removeListener(connectionStateListener)
+
+        try {
+            requireContext().unregisterReceiver(locationProviderReceiver)
+        } catch (_: IllegalArgumentException) {
+            // لم يكن مسجلاً أو تم فك تسجيله مسبقاً
+        }
+
     }
 
     private fun setPreferencesEnabled(enabled: Boolean) {
-        findPreference<Preference>(KEY_DEVICE)?.isEnabled = enabled
-        findPreference<Preference>(KEY_URL)?.isEnabled = enabled
-        findPreference<Preference>(KEY_INTERVAL)?.isEnabled = enabled
-        findPreference<Preference>(KEY_DISTANCE)?.isEnabled = enabled
-        findPreference<Preference>(KEY_ANGLE)?.isEnabled = enabled
-        findPreference<Preference>(KEY_ACCURACY)?.isEnabled = enabled
-        findPreference<Preference>(KEY_BUFFER)?.isEnabled = enabled
-        findPreference<Preference>(KEY_WAKELOCK)?.isEnabled = enabled
+        etDriverId.isEnabled = enabled
     }
 
     override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences?, key: String?) {
-//        if (key == KEY_STATUS) {
-//            if (sharedPreferences?.getBoolean(KEY_STATUS, false) == true) {
-//                startTrackingService(checkPermission = true, initialPermission = false)
-//            } else {
-//                stopTrackingService()
-//            }
-//            (requireActivity().application as MainApplication).handleRatingFlow(requireActivity())
-//        } else
+        when (key) {
+            KEY_DEVICE -> {
+                // لو الـ ID اتغير في الشيرد من مكان تاني، حدّث الـ EditText
+                val currentId = sharedPreferences?.getString(KEY_DEVICE, "") ?: ""
+                if (etDriverId.text.toString() != currentId) {
+                    etDriverId.setText(currentId)
+                }
+            }
 
-            if (key == KEY_DEVICE) {
-            findPreference<Preference>(KEY_DEVICE)?.summary = sharedPreferences?.getString(KEY_DEVICE, null)
+            KEY_STATUS -> {
+                // لو حالة التتبع اتغيرت لـ false (مثلاً الخدمة وقفت من السيرفر أو النظام)
+                val isTrackingActive = sharedPreferences?.getBoolean(KEY_STATUS, false) ?: false
+                if (!isTrackingActive) {
+                    ServerConnectionStateHolder.onServiceStopped()
+                }
+            }
         }
-    }
 
-    override fun onCreateOptionsMenu(menu: Menu, inflater: MenuInflater) {
-        inflater.inflate(R.menu.main, menu)
-        super.onCreateOptionsMenu(menu, inflater)
-    }
-
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-//        if (item.itemId == R.id.status) {
-//            startActivity(Intent(activity, StatusActivity::class.java))
-//            return true
-//        } else if (item.itemId == R.id.info) {
-//            DokiActivity.start(requireContext())
-//            return true
-//        }
-        return super.onOptionsItemSelected(item)
-    }
-
-    private fun initPreferences() {
-        PreferenceManager.setDefaultValues(requireActivity(), R.xml.preferences, false)
-        if (!sharedPreferences.contains(KEY_DEVICE)) {
-            val id = (Random().nextInt(900000) + 100000).toString()
-            sharedPreferences.edit().putString(KEY_DEVICE, id).apply()
-            findPreference<EditTextPreference>(KEY_DEVICE)?.text = id
-        }
-        findPreference<Preference>(KEY_DEVICE)?.summary = sharedPreferences.getString(KEY_DEVICE, null)
     }
 
     private fun showBackgroundLocationDialog(context: Context, onSuccess: () -> Unit) {
@@ -212,7 +313,7 @@ class MainFragment : PreferenceFragmentCompat(), OnSharedPreferenceChangeListene
         val option = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             context.packageManager.backgroundPermissionOptionLabel
         } else {
-            context.getString(R.string.request_background_option)
+                context.getString(R.string.request_background_option)
         }
         builder.setMessage(context.getString(R.string.request_background, option))
         builder.setPositiveButton(android.R.string.ok) { _, _ -> onSuccess() }
@@ -220,6 +321,54 @@ class MainFragment : PreferenceFragmentCompat(), OnSharedPreferenceChangeListene
         builder.show()
     }
 
+    // Start Service - Start the logic
+//    private fun startTrackingService(checkPermission: Boolean, initialPermission: Boolean) {
+//        // --- هنا تعديل: منع بدء الخدمة لو اللوكيشن نفسه مقفول على الجهاز ---
+//        if (!isLocationServiceEnabled(requireContext())) {
+//            handleLocationDisabled()
+//            return
+//        }
+//
+//        var permission = initialPermission
+//        if (checkPermission) {
+//            val requiredPermissions: MutableSet<String> = HashSet()
+//            if (ContextCompat.checkSelfPermission(requireContext(), Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+//                requiredPermissions.add(Manifest.permission.ACCESS_FINE_LOCATION)
+//            }
+//            permission = requiredPermissions.isEmpty()
+//            if (!permission) {
+//                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+//                    requestPermissions(requiredPermissions.toTypedArray(), PERMISSIONS_REQUEST_LOCATION)
+//                }
+//                return
+//            }
+//        }
+//        if (permission) {
+//            setPreferencesEnabled(false)
+//            ContextCompat.startForegroundService(requireContext(), Intent(activity, TrackingService::class.java))
+//            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+//                alarmManager.setInexactRepeating(
+//                    AlarmManager.ELAPSED_REALTIME_WAKEUP,
+//                    ALARM_MANAGER_INTERVAL.toLong(), ALARM_MANAGER_INTERVAL.toLong(), alarmIntent
+//                )
+//            }
+//
+//            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+//                && ContextCompat.checkSelfPermission(requireContext(), Manifest.permission.ACCESS_BACKGROUND_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+//                requestingPermissions = true
+//                showBackgroundLocationDialog(requireContext()) {
+//                    requestPermissions(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION), PERMISSIONS_REQUEST_BACKGROUND_LOCATION)
+//                }
+//            } else {
+//                requestingPermissions = BatteryOptimizationHelper().requestException(requireContext())
+//            }
+//        } else {
+//            sharedPreferences.edit().putBoolean(KEY_STATUS, false).apply()
+//            ServerConnectionStateHolder.onServiceStopped()
+//        }
+//    }
+
+    // Start Service - Start the logic
     private fun startTrackingService(checkPermission: Boolean, initialPermission: Boolean) {
         var permission = initialPermission
         if (checkPermission) {
@@ -230,11 +379,17 @@ class MainFragment : PreferenceFragmentCompat(), OnSharedPreferenceChangeListene
             permission = requiredPermissions.isEmpty()
             if (!permission) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    requestPermissions(requiredPermissions.toTypedArray(), PERMISSIONS_REQUEST_LOCATION)
+                    requestPermissions(requiredPermissions.toTypedArray(), PERMISSIONS_REQUEST_LOCATION) // <-- تعديل: يطلب صلاحية الموقع أولاً قبل فحص تشغيل الـ GPS
                 }
                 return
             }
         }
+
+        if (!isLocationServiceEnabled(requireContext())) { // <-- تعديل: نتحقق من تشغيل الـ GPS بعد فحص الصلاحية
+            handleLocationDisabled()
+            return
+        }
+
         if (permission) {
             setPreferencesEnabled(false)
             ContextCompat.startForegroundService(requireContext(), Intent(activity, TrackingService::class.java))
@@ -256,8 +411,7 @@ class MainFragment : PreferenceFragmentCompat(), OnSharedPreferenceChangeListene
             }
         } else {
             sharedPreferences.edit().putBoolean(KEY_STATUS, false).apply()
-            val preference = findPreference<TwoStatePreference>(KEY_STATUS)
-            preference?.isChecked = false
+            ServerConnectionStateHolder.onServiceStopped()
         }
     }
 
@@ -282,31 +436,63 @@ class MainFragment : PreferenceFragmentCompat(), OnSharedPreferenceChangeListene
         }
     }
 
-    private fun validateServerURL(userUrl: String): Boolean {
-        val port = Uri.parse(userUrl).port
-        if (
-            URLUtil.isValidUrl(userUrl) &&
-            (port == -1 || port in 1..65535) &&
-            (URLUtil.isHttpUrl(userUrl) || URLUtil.isHttpsUrl(userUrl))
-        ) {
-            return true
+    // يفحص هل خدمة الموقع (GPS / Location) مفعلة فعلياً على الجهاز وليس فقط صلاحية التطبيق
+    private fun isLocationServiceEnabled(context: Context): Boolean {
+        val locationManager = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+            ?: return false
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            locationManager.isLocationEnabled
+        } else {
+            locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER) ||
+                    locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
         }
-        Toast.makeText(activity, R.string.error_msg_invalid_url, Toast.LENGTH_LONG).show()
-        return false
     }
+
+    // يحول الكارد فوراً إلى حالة فقد الاتصال عند قفل اللوكيشن ويوقف الخدمة الحالية
+    private fun handleLocationDisabled() {
+        val wasActive = sharedPreferences.getBoolean(KEY_STATUS, false)
+        if (wasActive) {
+            pausedByLocationOff = true
+        }
+        sharedPreferences.edit().putBoolean(KEY_STATUS, false).apply()
+        stopTrackingService()
+        ServerConnectionStateHolder.onLocationChanged(false)
+
+    }
+
+    // --- هنا كود جديد: يعيد تشغيل التتبع تلقائياً عند فتح الـ GPS بعد إيقافه بسبب اللوكيشن ---
+    private fun resumeIfPausedByLocation() {
+        if (!isAdded || !pausedByLocationOff) return
+      //  val shouldResume = pausedByLocationOff || (!pausedByLocationOff && sharedPreferences.getBoolean(KEY_STATUS, false))
+       // if (!shouldResume) return
+
+        val savedDeviceId = sharedPreferences.getString(KEY_DEVICE, "")?.trim().orEmpty()
+        if (savedDeviceId.isEmpty()) {
+            pausedByLocationOff = false
+            return
+        }
+
+        pausedByLocationOff = false
+        sharedPreferences.edit().putBoolean(KEY_STATUS, true).apply()
+        ServerConnectionStateHolder.onLocationChanged(true)
+        ServerConnectionStateHolder.onSaveClicked()
+        startTrackingService(checkPermission = true, initialPermission = false)
+
+    }
+
+
 
     companion object {
         private val TAG = MainFragment::class.java.simpleName
         private const val ALARM_MANAGER_INTERVAL = 15000
         const val KEY_DEVICE = "id"
         const val KEY_URL = "url"
-        const val KEY_INTERVAL = "interval"
-        const val KEY_DISTANCE = "distance"
-        const val KEY_ANGLE = "angle"
         const val KEY_ACCURACY = "accuracy"
         const val KEY_STATUS = "status"
-        const val KEY_BUFFER = "buffer"
+//        const val KEY_BUFFER = "buffer"
         const val KEY_WAKELOCK = "wakelock"
+
+        const val  KEY_LOCK_STATE = "lock_state"
         private const val PERMISSIONS_REQUEST_LOCATION = 2
         private const val PERMISSIONS_REQUEST_BACKGROUND_LOCATION = 3
     }
